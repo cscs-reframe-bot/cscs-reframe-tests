@@ -67,20 +67,40 @@ cannot analyze.
    git diff
    ```
 
-5. Stage ONLY the files that `plan` modified and commit:
+5. Stage ONLY the files that `plan` modified and commit. The commit
+   carries the requestor for traceability — the `REQUESTOR=...` line
+   from the registry (step 1). Use the real name and @slack-handle,
+   never the raw Slack member ID (U...):
 
    ```
    git status --porcelain
    git add <file1> <file2> ...    # only files plan changed
-   git commit -m "<description of the change>"
+   cat > commit_msg.txt <<'EOF'
+   <description of the change>
+
+   Requested-by: <REQUESTOR>
+   EOF
+   git commit -F commit_msg.txt
    ```
+
+   The quoted heredoc delimiter (<<'EOF') is load-bearing: it
+   disables shell expansion, so backticks and $( ) in the message
+   stay literal instead of executing and mangling the commit.
+
+   If the registry has no requestor, resolve the sender's Slack
+   member ID against the requestor registry in the project
+   context (AGENTS.md "Requestor registry"): on a hit, set
+   REQUESTOR to the credit line silently and proceed; on a miss,
+   ask in-thread who to credit. Never ask when the registry
+   knows the sender.
 
    Do NOT use `git add -A` or `git add .` — they stage untracked
    environment artifacts the user never saw in the plan diff.
-   `AGENTS.md` in the worktree root is an untracked symlink to the
-   environment mount — never stage it and never mention it in
-   Slack. Other untracked files that aren't part of the plan stay
-   unstaged; mention them in your Slack post.
+   AGENTS.md needs no special handling: the worktree setup marks
+   it skip-worktree, so it is invisible to git — never shows in
+   status, never needs stashing, cannot be staged. Other untracked
+   files that aren't part of the plan stay unstaged; mention them
+   in your Slack post.
 
 6. Rebase on the latest upstream/main before pushing (prevents
    stale-branch conflicts when main advanced during the plan→apply
@@ -105,8 +125,27 @@ cannot analyze.
    If the push is rejected (non-fast-forward because main advanced
    between steps 6 and 7), repeat steps 6-7. Do NOT use `--force`.
 
-8. Open or update the PR. Check deterministically whether one
-   already exists for this branch:
+8. Open or update the PR. First decide whether this plan is a
+   follow-up to an existing bot PR — the thread referenced a
+   PR whose head lives in YOUR OWN fork: you ARE cscs-reframe-bot
+   and you push to that fork every time you open a PR. There is
+   NO access barrier to a bot PR's head branch — never claim
+   you cannot push to your own fork. If the plan is a follow-up,
+   update THAT PR — never open a second one. Resolve the head,
+   then fast-forward it with the plan branch:
+
+   ```
+   gh pr view <TARGET-PR> --json headRefName,headRepositoryOwner
+   git push origin <PLAN-BRANCH>:<HEAD-REF>
+   ```
+
+   The plan branch descends from the PR head, so the push is a
+   fast-forward: the existing PR gains the new commit and keeps
+   its number, reviews and history — gh pr create is never
+   invoked for a follow-up. A human-owned head (the bot cannot
+   push to a human's fork) or a fresh fix with no target PR
+   falls through to the standard flow below. Check
+   deterministically whether one already exists for this branch:
 
    ```
    gh pr list --repo eth-cscs/cscs-reframe-tests \
@@ -125,12 +164,32 @@ cannot analyze.
      ```
    - If no PR exists yet:
 
+     The body opens with the traceability block — requestor,
+     suggested working-structure labels, and the maintainers of
+     the affected tests — then the summary. Derive the suggested
+     labels the same way pr-review does: parse the touched tests'
+     `maintainers`, intersect with the WS vocabulary (PA, SSA,
+     UE, ...), and propose `ws-<abbr>`. Flag-only — the bot
+     cannot set labels; maintainers apply them:
+
+      Write the PR body with a quoted heredoc first (same
+      expansion discipline as the commit message):
+
+      ```
+      cat > pr_body.txt <<'EOF'
+      Requested-by: <REQUESTOR>
+      Suggested labels: ws-<abbr> (please apply — the bot cannot set labels)
+      Maintainers of affected tests: <WS and usernames>
+      <proposed fix summary and link to original PR>
+      EOF
+      ```
+
      ```
      gh pr create --repo eth-cscs/cscs-reframe-tests \
          --head "cscs-reframe-bot:<BRANCH>" \
          --base main \
          --title "Fix for PR #<number>: <short description>" \
-         --body "<proposed fix summary and link to original PR>"
+          --body-file pr_body.txt
      ```
 
 9. Post the diff and the PR URL to Slack.

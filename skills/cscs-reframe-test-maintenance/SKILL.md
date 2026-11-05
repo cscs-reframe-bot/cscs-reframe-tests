@@ -43,6 +43,50 @@ mixed into the build/runtime block.
 
 Follow the curated pr-plan and pr-apply skills. This skill adds domain-specific knowledge only.
 
+## Updating an existing PR in place
+
+When a user asks to rework an existing PR rather than open a new one,
+the target branch usually lives on the bot fork (`origin`) and is
+already tied to the PR. After the plan is approved:
+
+1. Commit the changes to the thread's plan branch (the one created by
+   `worktree.sh`) as you normally would for `apply`.
+
+2. Push the plan branch directly to the existing PR branch on `origin`.
+   Use the local ref syntax so the remote branch is fast-forwarded or
+   rewritten from the plan branch tip:
+
+   ```
+   cd <WORKTREE>
+   git push origin <plan-branch>:<existing-pr-branch>
+   ```
+
+   Example:
+
+   ```
+   git push origin bot/pr-659-fix-pr-659-description-block-s:bot/fix-dd-blk-size-loop
+   ```
+
+3. Verify the PR reflects the new tip (`gh pr view <number>`) and that
+   the diff is what you expect. Do not close the original PR or open a
+   new one unless the user explicitly asks for it.
+
+## Verifying what a PR actually changed before editing it
+
+Before editing an existing PR's content, read the original behavior
+from `main` and compare it against the PR head:
+
+```
+cd <WORKTREE>
+git diff main...HEAD -- <file>
+git show main:<file>      # original version
+```
+
+This prevents accidentally layering a documentation-only fix on top of
+an unintended behavioral change. If the PR already changed behavior,
+revert that behavior first, then apply the docstring or description
+update.
+
 ## Bulk symbol replacements
 
 When the user asks to replace a symbol globally in a test attribute
@@ -179,6 +223,16 @@ git worktree list
 git for-each-ref --format='%(refname:short)' refs/heads/bot
 ```
 
+## Summarizing PR activity over a time window
+
+When the user asks what happened across open PRs in a date window
+("summarize activity from last N days"), `pr-list` only gives titles
+and timestamps. Follow `references/pr-activity-digest.md`: the working
+per-PR `gh` query set (commits / comments / reviews are separate
+streams), the review-thread fetch for blocking content, CI rollup
+lookup, its jq and fork-head pitfalls, and the presentation order
+(blocking → active → stale).
+
 ## Pitfalls
 
 - A requested move may already be partially satisfied. Verify against
@@ -192,10 +246,15 @@ git for-each-ref --format='%(refname:short)' refs/heads/bot
 - `AGENTS.md` is replaced by a symlink to the environment mount after
   worktree creation and after any `git checkout` that restores it. That
   symlink shows as a type-change (`T`) in `git status` and appears in
-  `git diff` against the PR head as a deletion. Do not stage it and do
-  not let it leak into the reported diff; restore the PR's actual
-  `AGENTS.md` content with `git checkout pr-<PR>-head -- AGENTS.md` if
-  needed, then recreate the symlink without staging it.
+  `git diff` as a deletion. Before rebasing onto a PR head, run
+  `git status --porcelain`; if `AGENTS.md` is dirty, restore it with
+  `git checkout -- AGENTS.md` so the rebase is not blocked by unstaged
+  changes. Do not stage `AGENTS.md` and do not let it leak into the
+  reported diff.
+- When rebasing a freshly-created worktree onto a PR head, a symlinked
+  `AGENTS.md` may appear as deleted after the rebase completes. Restore
+  it with `rm -f AGENTS.md && ln -s /opt/data/cscs-reframe-tests/AGENTS.md
+  AGENTS.md` only after the rebase succeeds, and keep it untracked.
 - When a maintainer corrects or dismisses your review findings, use
   the `pr-learn` workflow (`learn from PR #N`). It extracts both
   codebase facts for AGENTS.md and bot review hints for MEMORY.md,
@@ -212,3 +271,9 @@ git for-each-ref --format='%(refname:short)' refs/heads/bot
   origin/<branch>` before trusting local staleness readings.
 - Force-removing a dirty worktree discards uncommitted changes. Inspect
   `git status --porcelain` and get explicit confirmation first.
+- When a user says a PR's real intent was documentation-only (or any
+  other non-behavioral change), verify the current branch against the
+  original `main` version before editing. If the PR already changed
+  behavior, explicitly revert that behavior first, then apply the
+  description/docstring fix. Do not leave the behavioral change in place
+  while only updating text.

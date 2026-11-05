@@ -80,10 +80,9 @@ cannot analyze.
 
    Run `git checkout -- .` and `git clean -fd` as separate
    commands. This discards only THIS thread's work — other threads
-   are unaffected, each has its own worktree. `AGENTS.md` in the
-   worktree root is an untracked symlink to the environment mount;
-   `git clean` may print a "permission denied" warning for it —
-   that is expected and harmless.
+   are unaffected, each has its own worktree. AGENTS.md is
+   skip-worktree (invisible to git): it never shows in status,
+   never needs stashing, and `git clean` will not touch it.
 
 4. Rebase on the right base for this plan. The base is decided
    by what the plan edits:
@@ -117,6 +116,9 @@ cannot analyze.
      branch now sits on the PR head as-is — do NOT also rebase
      the PR onto main; the PR's own base is the right
      foundation for editing it.
+      A bot PR's head branch lives in the bot's OWN fork
+      (cscs-reframe-bot): you CAN push to it — never claim
+      an access barrier to your own fork's branches.
 
    If the rebase fails (conflicts), post the conflicting file names
    to Slack (`git diff --name-only --diff-filter=U`), run
@@ -142,8 +144,7 @@ cannot analyze.
        --system <system>` — run from the worktree root
      - PR template: `<WORKTREE>/.github/pull_request_template.md`
    - `constraints`: do NOT commit, do NOT push, do NOT switch
-     branches, do NOT run `git checkout` or `git clean`, and never
-     stage `AGENTS.md` (untracked environment symlink).
+     branches, do NOT run `git checkout` or `git clean`.
 
    The call returns a handle and the turn ends — but the task is
    NOT done: the subagent keeps working in the background. Close

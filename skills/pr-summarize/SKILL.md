@@ -19,6 +19,26 @@ it with `gh pr diff <number>` instead. Read the PR template from
 when this thread has no worktree) and generate a PR description
 following its structure.
 
+The description opens with a traceability block before the
+template sections:
+
+```
+Requested-by: <REQUESTOR>          (from the thread registry)
+Suggested labels: ws-<abbr>        (from the touched tests' maintainers)
+Maintainers of affected tests: ...
+```
+
+The REQUESTOR comes from the thread registry; if it is empty,
+resolve the sender's Slack member ID against the requestor
+registry in the project context (AGENTS.md "Requestor registry")
+— on a hit, use that credit line directly; on a miss, ask
+in-thread who to credit.
+
+Derive the suggested labels the same way pr-review does: parse
+the touched tests' `maintainers`, intersect with the WS
+vocabulary (PA, SSA, UE, ...), and propose `ws-<abbr>`.
+Flag-only — the bot cannot set labels; maintainers apply them.
+
 Include suggested `cscs-ci run` commands. Reason about which CI modes
 are relevant before listing them. Use `cscs-ci run alps-<system>` (NOT
 `gh workflow run` — that only triggers the lint job). Read the PR

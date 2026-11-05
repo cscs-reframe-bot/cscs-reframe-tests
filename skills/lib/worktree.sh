@@ -29,8 +29,12 @@
 #   shows. Never stage AGENTS.md (environment mount, not part of a
 #   plan).
 # - A per-thread registry file (/opt/data/wt/registry-<slug>.json)
-#   records {worktree, branch, pr, created} as a fallback for very
-#   long threads whose context has scrolled the path away. It is
+#   records {worktree, branch, pr, created, requestor} as a fallback
+#   for very long threads whose context has scrolled the path away.
+#   The optional requestor (Slack identity of the thread initiator,
+#   passed by the calling skill via the REQUESTOR env var) rides
+#   along for traceability: pr-apply turns it into the Requested-by
+#   commit trailer and the PR description line. It is
 #   deliberately NOT inside the worktree (it would pollute git
 #   status) and NOT a shared registry: each thread can only
 #   discover its own record, because the slug derives from the
@@ -116,18 +120,35 @@ cmd_create() {
     if [ -e "$AGENTS_MD_SOURCE" ]; then
         rm -f "${wt}/AGENTS.md"
         ln -s "$AGENTS_MD_SOURCE" "${wt}/AGENTS.md"
+        # The tracked AGENTS.md was locally replaced by a symlink:
+        # without this flag git reports a type-change and dirties
+        # every status and rebase in the worktree (the stash/
+        # restore dance the skills used to prescribe). skip-worktree
+        # marks the path invisible: the tree is clean by
+        # construction and the symlink stays on disk.
+        git -C "$wt" update-index --skip-worktree AGENTS.md
     else
         echo "WARNING: ${AGENTS_MD_SOURCE} not found — worktree keeps upstream's checked-out AGENTS.md" >&2
     fi
 
     # Per-thread registry (fallback for very long threads; NOT
-    # inside the worktree — it would pollute git status).
-    printf '{"worktree":"%s","branch":"%s","pr":"%s","created":"%s"}\n' \
-        "$wt" "$branch" "$pr" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        > "${WT_ROOT}/registry-${slug}.json"
-
-    # Env-style output for the calling skill.
-    printf 'WORKTREE=%s\nBRANCH=%s\nPR=%s\n' "$wt" "$branch" "$pr"
+    # inside the worktree — it would pollute git status). The
+    # optional requestor rides along for traceability (see the
+    # header notes): pr-apply turns it into the Requested-by
+    # commit trailer and the PR description line.
+    local requestor="${REQUESTOR:-}"
+    if [ -n "$requestor" ]; then
+        printf '{"worktree":"%s","branch":"%s","pr":"%s","created":"%s","requestor":"%s"}\n' \
+            "$wt" "$branch" "$pr" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$requestor" \
+            > "${WT_ROOT}/registry-${slug}.json"
+        printf 'WORKTREE=%s\nBRANCH=%s\nPR=%s\nREQUESTOR=%s\n' \
+            "$wt" "$branch" "$pr" "$requestor"
+    else
+        printf '{"worktree":"%s","branch":"%s","pr":"%s","created":"%s"}\n' \
+            "$wt" "$branch" "$pr" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            > "${WT_ROOT}/registry-${slug}.json"
+        printf 'WORKTREE=%s\nBRANCH=%s\nPR=%s\n' "$wt" "$branch" "$pr"
+    fi
 }
 
 cmd_status() {
@@ -149,8 +170,15 @@ cmd_status() {
     local registry="missing"
     [ -f "${WT_ROOT}/registry-${slug}.json" ] && registry="ok"
 
-    printf 'WORKTREE=%s\nBRANCH=%s\nAGENTS_MD=%s\nREGISTRY=%s\n' \
-        "$wt" "$branch" "$agents" "$registry"
+    # Requestor (traceability): the registry is a single JSON line,
+    # so a sed extraction is deterministic without a jq dependency.
+    # Empty when the thread predates the field — the calling skill
+    # asks in-thread and falls back.
+    local requestor
+    requestor=$(sed -n 's/.*"requestor":"\([^"]*\)".*/\1/p' \
+        "${WT_ROOT}/registry-${slug}.json" 2>/dev/null || true)
+    printf 'WORKTREE=%s\nBRANCH=%s\nAGENTS_MD=%s\nREGISTRY=%s\nREQUESTOR=%s\n' \
+        "$wt" "$branch" "$agents" "$registry" "$requestor"
 }
 
 cmd_list() {
