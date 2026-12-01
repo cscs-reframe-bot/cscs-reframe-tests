@@ -194,34 +194,76 @@ After adopting or returning to an existing PR worktree:
 If fast-forward fails, the branch has local commits or diverged —
 stop and ask the user before rebasing or merging.
 
-## Deleting dirty worktrees and branches
+## Deleting sweep candidates (worktrees and branches)
 
-Before force-removing a worktree the sweep marked `DIRTY`, inspect the
-uncommitted changes:
+The sweep is report-only and never deletes. The user's "delete all
+candidates" in the sweep thread is the confirmation for the listed
+set — proceed without re-asking, but verify each item first (see
+"Verifying worktree-sweep candidates") and inspect anything dirty:
 
-```
-cd <WORKTREE>
-git status --porcelain
-```
+1. Run `python3 /opt/data/scripts/worktree-sweep.py` and treat its
+   "Deletion candidates" list as the authoritative set.
 
-Then confirm with the user that the changes are disposable, especially
-if the branch has no PR. Only then run:
+2. Read each DIRTY worktree's actual diff, not just the file count:
 
-```
-git worktree remove --force <path>
-git branch -D <branch>
-```
+   ```
+   cd <WORKTREE>
+   git status --porcelain
+   git diff
+   ```
 
-Delete branches from the main repo checkout, not from inside a removed
-worktree's path. After deleting a worktree, the shell's cwd may still
-point to the removed path; `cd` to the main repo or another valid path
-before running further git commands. After deletions, verify the cleanup:
+   Compare the edit against upstream `main`
+   (`git show upstream/main:<file>`): an edit `main` already supersedes
+   is disposable; a never-landed edit is usually trivially re-creatable
+   but must be named in the summary so the user can re-propose it.
+   Untracked non-environment files count as dirty even when the sweep
+   prints "clean" — the sweep only ignores the AGENTS.md symlink.
 
-```
-cd /opt/data/cscs-reframe-tests
-git worktree list
-git for-each-ref --format='%(refname:short)' refs/heads/bot
-```
+3. Confirm nothing unrecoverable is lost before `git branch -D`:
+   verify the PR state for referenced PR numbers, and check whether the
+   branch exists on the fork remote (`git ls-remote --heads origin
+   <branch>`). For merged PRs the branch commits are usually NOT
+   ancestors of upstream/main (squash/rebase merge), so a non-empty
+   `git rev-list --count upstream/main..<branch>` is expected and not a
+   blocker — gate on PR state plus remote/PR-ref recoverability.
+
+4. Make sure the main repo checkout is not ON a candidate branch
+   (`git branch --show-current`); detach first if it is, or the
+   `git branch -D` fails.
+
+5. Remove worktrees. Plain `git worktree remove` refuses untracked
+   files, and the environment AGENTS.md symlink shows as untracked even
+   in a "clean" worktree — after inspection, `--force` anything that
+   is not pristine:
+
+   ```
+   git worktree remove --force <path>   # dirty or has untracked AGENTS.md
+   git worktree remove <path>           # truly pristine only
+   ```
+
+6. Delete branches from the main repo checkout, not from inside a
+   removed worktree's path. After deleting a worktree the shell's cwd
+   may still point at the removed path; `cd /opt/data/cscs-reframe-tests`
+   first:
+
+   ```
+   git branch -D <branch> ...
+   ```
+
+7. Remove thread bookkeeping: delete `registry-<slug>.json` for each
+   removed worktree, plus any registry whose worktree directory no
+   longer exists — stale registries point threads at vanished paths.
+
+8. Verify the cleanup, then re-run the sweep — it must report
+   0 worktrees / 0 branches and "(none)" candidates:
+
+   ```
+   cd /opt/data/cscs-reframe-tests
+   git worktree list
+   git for-each-ref --format='%(refname:short)' refs/heads/bot
+   ls -A /opt/data/wt
+   python3 /opt/data/scripts/worktree-sweep.py
+   ```
 
 ## Summarizing PR activity over a time window
 
