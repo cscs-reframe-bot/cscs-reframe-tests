@@ -1,7 +1,7 @@
 ---
 name: cscs-reframe-test-maintenance
 description: Use when maintaining tests in cscs-reframe-tests.
-version: 1.0.0
+version: 1.2.0
 author: reframebot
 license: MIT
 ---
@@ -42,6 +42,53 @@ mixed into the build/runtime block.
 ## Procedure
 
 Follow the curated pr-plan and pr-apply skills. This skill adds domain-specific knowledge only.
+
+## Deprecating a check (standard procedure)
+
+User-confirmed standard procedure for future check deprecations. Both
+parts go in one PR; present the full diff in the plan so the user can
+veto before `apply`, and open the PR body with "Supersedes and closes
+#<n>" when a stale fix PR for the same test is being abandoned:
+
+1. Disable in place, matching the `pytorch_amd.py` pattern: a
+   `# Disabling test: ...` comment, `valid_systems = []`, and the
+   original value kept commented out on the next line. Match the wording
+   of the nearest same-area precedent. Apply to each concrete
+   `@rfm.simple_test` class that defines `valid_systems`; subclasses
+   without their own are disabled via inheritance and stay untouched,
+   and the abstract base class (no `@rfm.simple_test`) is never touched.
+   State the inheritance coverage in the PR description instead of
+   adding redundant empty attributes.
+2. Archive with `git mv checks/<cat>/<subdir>/<file>.py
+   deprecated_checks/<cat>/<subdir>/<file>.py`, preserving the checks/
+   layout. `deprecated_checks/` is outside `check_search_path
+   = ['checks/']` (config/cscs-ci.py), so the file is never discovered.
+
+Exception: if the file also contains live tests, do NOT move it —
+disable only the dead classes in place.
+
+Checks before moving:
+
+- Grep the tree for the FILENAME: identical filenames exist in different
+  check directories, and the changed-file list of the PR the user
+  references is the disambiguator.
+- Confirm nothing imports the module — sibling files may share a name
+  pattern (`*_amd.py`) but define independent base classes.
+- Never hand-edit `reframe_reporter/snapshots/*.md` (generated on CSCS
+  systems); note their staleness in the PR description instead.
+
+Apply the content edits BEFORE `git mv`: the move stages as `RM` (rename
+staged, content edits still unstaged), so run `git add <new-path>`
+before committing — a worktree reset or selective staging otherwise
+drops the disable edits silently.
+
+Validation (export SCRATCH=/tmp first — some check files read
+`os.environ['SCRATCH']` at import time): py_compile the new path;
+reframe --dry-run with `-c` on the new path (0 test cases) and on the
+old path (the "does not exist" warning exits 0 — confirm via the
+warning, not the exit code); dry-run the sibling files left behind to
+prove no import breakage. Use plain `--system daint` (partitioned forms
+like `daint:compute` do not exist in this config).
 
 ## Updating an existing PR in place
 
@@ -319,3 +366,6 @@ lookup, its jq and fork-head pitfalls, and the presentation order
   behavior, explicitly revert that behavior first, then apply the
   description/docstring fix. Do not leave the behavioral change in place
   while only updating text.
+- For a plan that opens a NEW PR, `worktree.sh create <slug> 0` is
+  valid: it mints branch `bot/pr-0-<slug>` and records PR=0 in the
+  thread registry.
