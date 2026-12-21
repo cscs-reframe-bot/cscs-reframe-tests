@@ -15,6 +15,13 @@ fi
 PR_JSON=$("$GH_BIN" pr view "$PR_NUMBER" --repo "$REPO" \
     --json number,title,author,headRefName,baseRefName,state,url,updatedAt)
 
+# Label pass: any PR interaction keeps working-structure labels in sync
+# (idempotent, derived from the PR's diff). Never fatal.
+WS_LABELS_BIN="$(dirname "$0")/../../lib/ws_labels.py"
+if [ -f "$WS_LABELS_BIN" ] && [ "${PR_NUMBER:-}" != "" ]; then
+    python3 "$WS_LABELS_BIN" --pr "$PR_NUMBER" --repo "$REPO" --gh "$GH_BIN" --apply >/dev/null 2>&1 || true
+fi
+
 python3 - "$PR_JSON" "$PR_NUMBER" << 'PYEOF'
 import json, sys
 from datetime import datetime, timezone

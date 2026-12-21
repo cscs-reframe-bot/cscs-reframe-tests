@@ -34,6 +34,13 @@ if [ -z "$PR_JSON" ]; then
     exit 1
 fi
 
+# Label pass: any PR interaction keeps working-structure labels in sync
+# (idempotent, derived from the PR's diff). Never fatal.
+WS_LABELS_BIN="$(dirname "$0")/../../lib/ws_labels.py"
+if [ -f "$WS_LABELS_BIN" ]; then
+    python3 "$WS_LABELS_BIN" --pr "$PR_NUMBER" --repo "$REPO" --gh "$GH_BIN" --apply >/dev/null 2>&1 || true
+fi
+
 # Render the checklist. NOTE: do NOT pipe PR_JSON to stdin — the heredoc
 # below already takes over stdin for the Python source, so a pipe would
 # be consumed by the interpreter and json.load would get empty input

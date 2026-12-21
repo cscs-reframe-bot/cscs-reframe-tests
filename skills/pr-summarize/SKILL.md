@@ -24,7 +24,7 @@ template sections:
 
 ```
 Requested-by: <REQUESTOR>          (from the thread registry)
-Suggested labels: ws-<abbr>        (from the touched tests' maintainers)
+Working-structure labels: ws-<abbr>   (from the touched tests' maintainers)
 Maintainers of affected tests: ...
 ```
 
@@ -34,10 +34,11 @@ registry in the project context (AGENTS.md "Requestor registry")
 — on a hit, use that credit line directly; on a miss, ask
 in-thread who to credit.
 
-Derive the suggested labels the same way pr-review does: parse
+Derive the labels the same way pr-review does: parse
 the touched tests' `maintainers`, intersect with the WS
-vocabulary (PA, SSA, UE, ...), and propose `ws-<abbr>`.
-Flag-only — the bot cannot set labels; maintainers apply them.
+vocabulary (PA, SSA, UE, ...), and list `ws-<abbr>`. The bot
+applies them itself on the PR (Triage collaborator, add-only;
+see pr-review "Working-structure label pass").
 
 Include suggested `cscs-ci run` commands. Reason about which CI modes
 are relevant before listing them. Use `cscs-ci run alps-<system>` (NOT

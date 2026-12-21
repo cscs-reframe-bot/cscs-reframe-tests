@@ -165,24 +165,33 @@ cannot analyze.
    - If no PR exists yet:
 
      The body opens with the traceability block — requestor,
-     suggested working-structure labels, and the maintainers of
-     the affected tests — then the summary. Derive the suggested
-     labels the same way pr-review does: parse the touched tests'
+     working-structure labels, and the maintainers of
+     the affected tests — then the summary. Derive the labels
+     the same way pr-review does: parse the touched tests'
      `maintainers`, intersect with the WS vocabulary (PA, SSA,
-     UE, ...), and propose `ws-<abbr>`. Flag-only — the bot
-     cannot set labels; maintainers apply them:
+     UE, ...), and apply `ws-<abbr>`. The bot is a Triage
+     collaborator and applies the labels itself after `gh pr
+     create` via the shared helper (add-only; strays and a
+     superseded `ws-not-set-!` are removed only when a
+     replacement is derived; labels that don't exist upstream are
+     never created — a maintainer must create them):
 
-      Write the PR body with a quoted heredoc first (same
-      expansion discipline as the commit message):
+     ```bash
+     python3 "${HERMES_SKILL_DIR}/../lib/ws_labels.py" \
+         --pr <PR-number> --apply
+     ```
 
-      ```
-      cat > pr_body.txt <<'EOF'
-      Requested-by: <REQUESTOR>
-      Suggested labels: ws-<abbr> (please apply — the bot cannot set labels)
-      Maintainers of affected tests: <WS and usernames>
-      <proposed fix summary and link to original PR>
-      EOF
-      ```
+     Write the PR body with a quoted heredoc first (same
+     expansion discipline as the commit message):
+
+     ```
+     cat > pr_body.txt <<'EOF'
+     Requested-by: <REQUESTOR>
+     Working-structure labels: ws-<abbr> (applied by the bot)
+     Maintainers of affected tests: <WS and usernames>
+     <proposed fix summary and link to original PR>
+     EOF
+     ```
 
      ```
      gh pr create --repo eth-cscs/cscs-reframe-tests \
@@ -192,4 +201,8 @@ cannot analyze.
           --body-file pr_body.txt
      ```
 
-9. Post the diff and the PR URL to Slack.
+9. Post the diff and the PR URL to Slack. If the label pass
+
+   (`ws_labels.py --pr <number> --apply`) applied or removed labels,
+   include its one-line `summary` (e.g. `applied ws-ue` or
+   `no label changes`) in the Slack post.
